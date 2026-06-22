@@ -25,6 +25,37 @@ export interface PackageVersion {
   sha1?: string;
   publishedAt: number;
   downloadCount: number;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
+}
+
+export interface DependencyConflict {
+  dependencyName: string;
+  packages: Array<{
+    packageName: string;
+    packageVersion: string;
+    requiredRange: string;
+    dependencyType: 'dependencies' | 'devDependencies' | 'peerDependencies';
+  }>;
+  suggestedResolution: {
+    type: 'upgrade' | 'downgrade' | 'align';
+    targetVersion: string;
+    packagesToUpdate: string[];
+    description: string;
+  } | null;
+  severity: 'warning' | 'error';
+}
+
+export interface ConflictCheckResult {
+  hasConflicts: boolean;
+  conflicts: DependencyConflict[];
+  summary: {
+    totalConflicts: number;
+    errorCount: number;
+    warningCount: number;
+    affectedPackages: string[];
+  };
 }
 
 export interface CacheStats {

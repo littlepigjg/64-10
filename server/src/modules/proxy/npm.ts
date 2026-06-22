@@ -5,7 +5,8 @@ import { getCacheStorage } from '../cache';
 import { parseNpmPackageName, sanitizePath } from '../../utils';
 import { isPrivateScope } from '../private-pkg';
 import { makeRequest } from './utils';
-import type { PackageVersion } from '../../types';
+import { getDependencyConflictDetector } from '../conflict-detector';
+import type { PackageVersion, ConflictCheckResult } from '../../types';
 
 const npmRouter = Router();
 
@@ -360,6 +361,37 @@ async function handlePublishNpmPackage(packageName: string, req: Request, res: R
     return;
   }
 
+  const dependencies = versionData.dependencies as Record<string, string> | undefined;
+  const devDependencies = versionData.devDependencies as Record<string, string> | undefined;
+  const peerDependencies = versionData.peerDependencies as Record<string, string> | undefined;
+
+  const conflictDetector = getDependencyConflictDetector();
+  let conflictResult: ConflictCheckResult | null = null;
+
+  try {
+    conflictResult = conflictDetector.checkConflictsForNewPackage(
+      {
+        packageName,
+        packageVersion: version,
+        dependencies,
+        devDependencies,
+        peerDependencies,
+      },
+      true
+    );
+  } catch (err) {
+    console.warn('Conflict detection failed:', err);
+  }
+
+  if (conflictResult && conflictResult.hasConflicts && conflictResult.summary.errorCount > 0) {
+    res.status(409).json({
+      error: 'Dependency conflicts detected',
+      message: 'One or more dependency conflicts were found that could cause issues.',
+      conflicts: conflictResult,
+    });
+    return;
+  }
+
   const filename = Object.keys(body._attachments)[0];
   const tarballBuffer = Buffer.from(attachment.data, 'base64');
   const sha1 = attachment.digest?.replace('sha1-', '') || versionData.dist?.shasum || '';
@@ -378,13 +410,25 @@ async function handlePublishNpmPackage(packageName: string, req: Request, res: R
     source: 'private',
     scope,
   });
-  metadata.addVersion(pkgId, version, tarballBuffer.length, filePath, sha1);
+  metadata.addVersion(pkgId, version, tarballBuffer.length, filePath, sha1, dependencies, devDependencies, peerDependencies);
 
-  res.json({
+  const response: any = {
     ok: true,
     id: packageName,
     rev: Date.now().toString(),
-  });
+  };
+
+  if (conflictResult && conflictResult.hasConflicts) {
+    response.warnings = [
+      {
+        code: 'DEPENDENCY_CONFLICTS',
+        message: `${conflictResult.summary.warningCount} potential dependency conflict(s) found.`,
+        conflicts: conflictResult,
+      },
+    ];
+  }
+
+  res.json(response);
 }
 
 export { npmRouter };

@@ -3,6 +3,7 @@ import { config } from '../../config';
 import { getMetadataIndex } from '../metadata';
 import { getCacheStorage } from '../cache';
 import { parseNpmPackageName } from '../../utils';
+import { getDependencyConflictDetector } from '../conflict-detector';
 import type { RegistryType, PackageSource, PackageVersion } from '../../types';
 import semver from 'semver';
 
@@ -168,6 +169,38 @@ router.post('/cache/snapshot', (_req: Request, res: Response) => {
   const metadata = getMetadataIndex();
   metadata.recordStorageSnapshot();
   res.json({ success: true, timestamp: Date.now() });
+});
+
+router.get('/conflicts', (req: Request, res: Response) => {
+  const includeDev = req.query.includeDev === 'true';
+  const detector = getDependencyConflictDetector();
+  const result = detector.checkAllConflicts(includeDev);
+  res.json(result);
+});
+
+router.post('/conflicts/check', (req: Request, res: Response) => {
+  const { packageName, packageVersion, dependencies, devDependencies, peerDependencies, includeDev } = req.body || {};
+
+  if (!packageName || !packageVersion) {
+    res.status(400).json({
+      error: 'Missing required fields: packageName and packageVersion are required',
+    });
+    return;
+  }
+
+  const detector = getDependencyConflictDetector();
+  const result = detector.checkConflictsForNewPackage(
+    {
+      packageName,
+      packageVersion,
+      dependencies,
+      devDependencies,
+      peerDependencies,
+    },
+    includeDev === true
+  );
+
+  res.json(result);
 });
 
 export { router as privatePkgRouter };

@@ -29,6 +29,9 @@ interface DBVersion {
   sha1?: string;
   publishedAt: number;
   downloadCount: number;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 interface DB {
@@ -154,7 +157,10 @@ export class MetadataIndex {
     version: string,
     size: number,
     filePath: string,
-    sha1?: string
+    sha1?: string,
+    dependencies?: Record<string, string>,
+    devDependencies?: Record<string, string>,
+    peerDependencies?: Record<string, string>
   ): void {
     const now = Date.now();
     const existing = this.db.versions.find(
@@ -165,6 +171,9 @@ export class MetadataIndex {
       existing.filePath = filePath;
       if (sha1) existing.sha1 = sha1;
       existing.publishedAt = now;
+      if (dependencies) existing.dependencies = dependencies;
+      if (devDependencies) existing.devDependencies = devDependencies;
+      if (peerDependencies) existing.peerDependencies = peerDependencies;
     } else {
       const id = this.db.nextVersionId++;
       this.db.versions.push({
@@ -176,6 +185,9 @@ export class MetadataIndex {
         sha1,
         publishedAt: now,
         downloadCount: 0,
+        dependencies,
+        devDependencies,
+        peerDependencies,
       });
     }
     this.recalcPackageSize(packageId);
@@ -222,6 +234,9 @@ export class MetadataIndex {
         sha1: v.sha1,
         publishedAt: v.publishedAt,
         downloadCount: v.downloadCount,
+        dependencies: v.dependencies,
+        devDependencies: v.devDependencies,
+        peerDependencies: v.peerDependencies,
       }));
 
     return {
@@ -309,6 +324,9 @@ export class MetadataIndex {
         sha1: v.sha1,
         publishedAt: v.publishedAt,
         downloadCount: v.downloadCount,
+        dependencies: v.dependencies,
+        devDependencies: v.devDependencies,
+        peerDependencies: v.peerDependencies,
       })),
     }));
 
@@ -459,6 +477,41 @@ export class MetadataIndex {
       acc += r.size;
       if (acc >= neededBytes) break;
     }
+    return result;
+  }
+
+  getAllPrivatePackageDependencies(): Array<{
+    packageName: string;
+    packageVersion: string;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+  }> {
+    const privatePackages = this.db.packages.filter((p) => p.source === 'private');
+    const result: Array<{
+      packageName: string;
+      packageVersion: string;
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+      peerDependencies?: Record<string, string>;
+    }> = [];
+
+    for (const pkg of privatePackages) {
+      const versions = this.db.versions
+        .filter((v) => v.packageId === pkg.id)
+        .sort((a, b) => b.publishedAt - a.publishedAt);
+
+      for (const ver of versions) {
+        result.push({
+          packageName: pkg.name,
+          packageVersion: ver.version,
+          dependencies: ver.dependencies,
+          devDependencies: ver.devDependencies,
+          peerDependencies: ver.peerDependencies,
+        });
+      }
+    }
+
     return result;
   }
 

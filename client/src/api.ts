@@ -7,6 +7,7 @@ import type {
   HealthInfo,
   RegistryType,
   PackageSource,
+  ConflictCheckResult,
 } from './types';
 
 const API_BASE = '/api';
@@ -88,5 +89,21 @@ export const api = {
   snapshot: () =>
     request<{ success: boolean; timestamp: number }>('/cache/snapshot', {
       method: 'POST',
+    }),
+
+  getConflicts: (includeDev: boolean = false) =>
+    request<ConflictCheckResult>(`/conflicts?includeDev=${includeDev}`),
+
+  checkConflicts: (data: {
+    packageName: string;
+    packageVersion: string;
+    dependencies?: Record<string, string>;
+    devDependencies?: Record<string, string>;
+    peerDependencies?: Record<string, string>;
+    includeDev?: boolean;
+  }) =>
+    request<ConflictCheckResult>('/conflicts/check', {
+      method: 'POST',
+      body: JSON.stringify(data),
     }),
 };
